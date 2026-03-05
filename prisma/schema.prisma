@@ -1,0 +1,72 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Organization {
+  id                   String   @id @default(uuid())
+  name                 String
+  googleRefreshToken   String?
+  googleAccessToken    String?
+  googleTokenExpiry    DateTime?
+  calendarId           String   @default("primary")
+  createdAt            DateTime @default(now())
+
+  users                User[]
+  events               Event[]
+  notificationSetting  NotificationSetting?
+}
+
+model User {
+  id        String   @id @default(uuid())
+  orgId     String
+  name      String
+  email     String   @unique
+  password  String
+  role      Role
+  createdAt DateTime @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id])
+  events       Event[]
+}
+
+model Event {
+  id             String   @id @default(uuid())
+  orgId          String
+  createdById    String
+  date           DateTime
+  time           String
+  isDefaultTime  Boolean  @default(false)
+  title          String
+  description    String?
+  googleEventId  String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id])
+  createdBy    User         @relation(fields: [createdById], references: [id])
+}
+
+model NotificationSetting {
+  id            String  @id @default(uuid())
+  orgId         String  @unique
+  email1        String
+  email2        String
+  weeklyEnabled Boolean @default(true)
+
+  organization Organization @relation(fields: [orgId], references: [id])
+}
+
+enum Role {
+  admin
+  member
+}
