@@ -44,12 +44,6 @@ export class GoogleController {
 
     const { tokens } = await oauth2Client.getToken(code);
 
-    if (!tokens.refresh_token) {
-      throw new Error(
-        'No refresh token received. Remove app access from Google and retry.',
-      );
-    }
-
     if (!tokens.id_token) {
       throw new Error('No id_token returned from Google.');
     }
@@ -65,28 +59,58 @@ export class GoogleController {
       throw new Error('Failed to retrieve user identity from Google.');
     }
 
-    const encryptedRefreshToken = encrypt(tokens.refresh_token);
-
-    const organization = await this.prisma.organization.create({
-      data: {
-        name: `${payload.email}'s Team`,
-        googleRefreshToken: encryptedRefreshToken,
-      },
+    let user = await this.prisma.user.findUnique({
+      where: { email: payload.email },
     });
 
-    const user = await this.prisma.user.create({
-      data: {
-        name: payload.name,
-        email: payload.email,
-        password: 'GOOGLE_OAUTH',
-        role: 'admin',
-        orgId: organization.id,
-      },
-    });
+    let organization;
+
+    if (!user) {
+
+      if (!tokens.refresh_token) {
+        throw new Error(
+          'No refresh token received. Remove app access from Google and retry.',
+        );
+      }
+
+      const encryptedRefreshToken = encrypt(tokens.refresh_token);
+
+      organization = await this.prisma.organization.create({
+        data: {
+          name: `${payload.email}'s Team`,
+          googleRefreshToken: encryptedRefreshToken,
+        },
+      });
+
+      user = await this.prisma.user.create({
+        data: {
+          name: payload.name,
+          email: payload.email,
+          password: "GOOGLE_AUTH",
+          role: "admin",
+          orgId: organization.id,
+        },
+      });
+
+    } else {
+
+      organization = await this.prisma.organization.findUnique({
+        where: { id: user.orgId },
+      });
+
+      if (tokens.refresh_token) {
+        await this.prisma.organization.update({
+          where: { id: user.orgId },
+          data: {
+            googleRefreshToken: encrypt(tokens.refresh_token),
+          },
+        });
+      }
+    }
 
     const jwt = this.jwtService.sign({
       userId: user.id,
-      orgId: organization.id,
+      orgId: user.orgId,
       role: user.role,
     });
 
